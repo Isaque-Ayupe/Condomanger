@@ -469,42 +469,24 @@ def edita_classificado(classificado_id):
     finally:
         conn.close()
 
-def selection_sort(lista, crescente=True):
-    n = len(lista)
-    
-    for i in range(n):
-        idx_extremo = i
-
-        for j in range(i + 1, n):
-            if crescente:
-                if lista[j]["preco"] < lista[idx_extremo]["preco"]:
-                    idx_extremo = j
-            else:
-                if lista[j]["preco"] > lista[idx_extremo]["preco"]:
-                    idx_extremo = j
-        
-        lista[i], lista[idx_extremo] = lista[idx_extremo], lista[i]
-
-    return lista
-
 @app.route("/classificados/ordenar", methods=["GET"])
 def ordenar_classificados():
     tipo = request.args.get("tipo", "crescente")  # crescente ou decrescente
+    ordem = "ASC" if tipo == "crescente" else "DESC"
 
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
-            cursor.execute("SELECT * FROM usuario_classificados;")
+            # Ordenação delegada ao banco de dados para melhor performance (O(n log n) vs O(n^2))
+            sql = f"SELECT * FROM usuario_classificados ORDER BY preco {ordem};"
+            cursor.execute(sql)
             classificados = cursor.fetchall()
 
         # transformar Decimal em float se necessário
         for c in classificados:
             c["preco"] = float(c["preco"])
 
-        crescente = (tipo == "crescente")
-        classificados_ordenados = selection_sort(classificados, crescente=crescente)
-
-        return jsonify(classificados_ordenados)
+        return jsonify(classificados)
 
     finally:
         conn.close()
