@@ -108,7 +108,11 @@ def uploaded_file(filename):
 # --- MORADORES ---
 # =================================================================
 @app.route("/usuarios", methods=["GET", "POST"])
+@login_required
 def usuario():
+    if session.get('nivel') != 'S':
+        return jsonify({"error": "Acesso não autorizado!"}), 403
+
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -160,7 +164,10 @@ def usuario():
         conn.close()
 
 @app.route("/usuarios/<int:id_usuario>", methods=["PUT", "DELETE"])
+@login_required
 def edita_usuarios(id_usuario):
+    if session.get('nivel') != 'S':
+        return jsonify({"error": "Acesso não autorizado!"}), 403
 
     conn = get_db_connection()
     try:
@@ -213,9 +220,8 @@ def edita_usuarios(id_usuario):
 # --- COMUNICADOS ---
 # =================================================================
 @app.route("/comunicados", methods=["GET", "POST"])
+@login_required
 def comunicado():
-    if "id_usuario" not in session:
-        return jsonify({"error":"usuario nao autenticado"}), 401
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -226,9 +232,10 @@ def comunicado():
                 return jsonify(comunicados)
 
             if request.method == "POST":
-                usuario= session.get("id_usuario")  
-                if not usuario:
-                    return jsonify({"error": "Usuário não logado"}), 401
+                if session.get('nivel') != 'S':
+                    return jsonify({"error": "Acesso não autorizado!"}), 403
+
+                usuario = session.get("id_usuario")
                 data = request.json
 
                 sql = """
@@ -248,9 +255,11 @@ def comunicado():
 
 
 @app.route("/comunicados/<int:comunicado_id>", methods=["PUT", "DELETE"])
+@login_required
 def editacomunicado(comunicado_id):
-    if "id_usuario" not in session:
-        return jsonify({"error":"usuario nao autenticado"}), 401
+    if session.get('nivel') != 'S':
+        return jsonify({"error": "Acesso não autorizado!"}), 403
+
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
@@ -275,6 +284,7 @@ def editacomunicado(comunicado_id):
 # --- RESERVAS 
 # =================================================================
 @app.route("/reservas", methods=["GET", "POST"])
+@login_required
 def reservas():
     conn = get_db_connection()
     try:
@@ -302,8 +312,9 @@ def reservas():
                 if not usuario:
                     usuario = session.get("id_usuario")
 
-                if not usuario:
-                    return jsonify({"error": "Usuário não logado"}), 401
+                # If trying to book for someone else, must be admin
+                if str(usuario) != str(session.get('id_usuario')) and session.get('nivel') != 'S':
+                    return jsonify({"error": "Acesso não autorizado!"}), 403
 
                 # Verificar duplicidade
                 check_sql = "SELECT id_reserva FROM reservas WHERE area = %s AND data = %s AND horario = %s"
@@ -337,15 +348,13 @@ def reservas():
 
 
 @app.route("/reservas/<int:id_reserva>", methods=["DELETE"])
+@login_required
 def deletar_reserva(id_reserva):
     conn = get_db_connection()
 
     usuario = session.get("id_usuario")
     user_role = session.get("nivel")  # "S" = admin
     is_admin = (user_role == "S")
-
-    if not usuario:
-        return jsonify({"error": "Usuário não logado"}), 401
 
     try:
         with conn.cursor() as cursor:
@@ -375,7 +384,11 @@ def deletar_reserva(id_reserva):
 
 
 @app.route("/reserva/logs", methods=["GET"])
+@login_required
 def reserva_logs():
+    if session.get('nivel') != 'S':
+        return jsonify({"error": "Acesso não autorizado!"}), 403
+
     conn = get_db_connection()
     try:
         with conn.cursor(pymysql.cursors.DictCursor) as cursor: 
@@ -390,10 +403,9 @@ def reserva_logs():
 # =================================================================
 
 @app.route("/meus_classificados", methods=["GET"])
+@login_required
 def meus_classificados():
     usuario = session.get("id_usuario")
-    if not usuario:
-        return jsonify({"error": "Usuário não logado"}), 401
 
     conn = get_db_connection()
     try:
@@ -412,6 +424,7 @@ def meus_classificados():
 
 #rota de select e criação de classificado
 @app.route("/classificados", methods=["GET", "POST"])
+@login_required
 def classificados():
     conn = get_db_connection()
     try:
@@ -423,9 +436,7 @@ def classificados():
                 return jsonify(classificados)
             
             if request.method == "POST":
-                usuario= session.get("id_usuario")  
-                if not usuario:
-                    return redirect({"error": "Usuário não logado"}), 401
+                usuario = session.get("id_usuario")
 
                 data = request.form
                 foto_url = None
@@ -444,10 +455,20 @@ def classificados():
         conn.close()
 
 @app.route("/classificados/<int:classificado_id>", methods=["PUT", "DELETE"])
+@login_required
 def edita_classificado(classificado_id):
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
+            # Authorization check: only owner or admin can edit/delete
+            cursor.execute("SELECT usuario FROM classificados WHERE id_classificados = %s", (classificado_id,))
+            classificado = cursor.fetchone()
+            if not classificado:
+                return jsonify({"error": "Classificado não encontrado"}), 404
+
+            if classificado['usuario'] != session.get('id_usuario') and session.get('nivel') != 'S':
+                return jsonify({"error": "Acesso não autorizado!"}), 403
+
             if request.method == "PUT":
                 # Pegando dados do formulário
                 data = request.json
@@ -470,6 +491,7 @@ def edita_classificado(classificado_id):
         conn.close()
 
 @app.route("/classificados/ordenar", methods=["GET"])
+@login_required
 def ordenar_classificados():
     tipo = request.args.get("tipo", "crescente")  # crescente ou decrescente
     ordem = "ASC" if tipo == "crescente" else "DESC"
@@ -504,6 +526,7 @@ def traduz_status_front(status):
 
 
 @app.route("/manutencao", methods=["GET", "POST"])
+@login_required
 def manutencao():
     conn = get_db_connection()
     try:
@@ -516,8 +539,6 @@ def manutencao():
             
             if request.method == "POST":
                 usuario = session.get("id_usuario")  
-                if not usuario:
-                    return jsonify({"error": "Usuário não logado"}), 401
 
                 data = request.json
                 
@@ -536,7 +557,11 @@ def manutencao():
         conn.close()
 
 @app.route("/manutencao/<int:manutencao_id>", methods=["PUT", "DELETE"])
+@login_required
 def edita_manutencao(manutencao_id):
+    if session.get('nivel') != 'S':
+        return jsonify({"error": "Acesso não autorizado!"}), 403
+
     conn = get_db_connection()
     try:
         with conn.cursor() as cursor:
