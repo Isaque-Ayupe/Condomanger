@@ -494,15 +494,6 @@ def ordenar_classificados():
 # =================================================================
 # --- MANUTENÇÃO 
 # =================================================================
-def traduz_status_front(status):
-    mapa = {
-                     "pendente": "pending",
-                    "em_andamento": "in-progress",
-                    "resolvido": "resolved"
-            }
-    return mapa.get(status, "pending")
-
-
 @app.route("/manutencao", methods=["GET", "POST"])
 def manutencao():
     conn = get_db_connection()
